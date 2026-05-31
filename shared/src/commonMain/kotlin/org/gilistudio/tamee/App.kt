@@ -1,49 +1,71 @@
 package org.gilistudio.tamee
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.safeContentPadding
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.tooling.preview.Preview
-import org.jetbrains.compose.resources.painterResource
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.navigation3.runtime.NavKey
+import androidx.navigation3.runtime.entryProvider
+import androidx.navigation3.runtime.rememberNavBackStack
+import androidx.navigation3.ui.NavDisplay
+import androidx.savedstate.serialization.SavedStateConfiguration
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.modules.SerializersModule
+import kotlinx.serialization.modules.polymorphic
+import kotlinx.serialization.modules.subclass
 
-import tamee.shared.generated.resources.Res
-import tamee.shared.generated.resources.compose_multiplatform
+@Serializable
+sealed interface AppRoute : NavKey {
+    @Serializable
+    data object Splash : AppRoute
+
+    @Serializable
+    data object Onboarding : AppRoute
+
+    @Serializable
+    data object Home : AppRoute
+}
 
 @Composable
-@Preview
 fun App() {
     MaterialTheme {
-        var showContent by remember { mutableStateOf(false) }
-        Column(
-            modifier = Modifier
-                .background(MaterialTheme.colorScheme.primaryContainer)
-                .safeContentPadding()
-                .fillMaxSize(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Button(onClick = { showContent = !showContent }) {
-                Text("Click me!")
-            }
-            AnimatedVisibility(showContent) {
-                val greeting = remember { Greeting().greet() }
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Image(painterResource(Res.drawable.compose_multiplatform), null)
-                    Text("Compose: $greeting")
+        val config = remember<SavedStateConfiguration> {
+            SavedStateConfiguration {
+                serializersModule = SerializersModule {
+                    polymorphic(NavKey::class) {
+                        subclass(AppRoute.Splash::class, AppRoute.Splash.serializer())
+                        subclass(AppRoute.Onboarding::class, AppRoute.Onboarding.serializer())
+                        subclass(AppRoute.Home::class, AppRoute.Home.serializer())
+                    }
                 }
             }
         }
+
+        // Initialize backstack with the multiplatform signature (configuration first, then keys)
+        val backStack = rememberNavBackStack(config, AppRoute.Splash)
+
+        NavDisplay(
+            backStack = backStack,
+            onBack = { backStack.removeLastOrNull() },
+            entryProvider = entryProvider<NavKey> {
+                entry<AppRoute.Splash> {
+                    SplashScreen(onTimeout = {
+                        backStack.clear()
+                        backStack.add(AppRoute.Onboarding)
+                    })
+                }
+                entry<AppRoute.Onboarding> {
+                    OnboardingScreen(onFinished = {
+                        backStack.clear()
+                        backStack.add(AppRoute.Home)
+                    })
+                }
+                entry<AppRoute.Home> {
+                    HomeScreen(onResetOnboarding = {
+                        backStack.clear()
+                        backStack.add(AppRoute.Onboarding)
+                    })
+                }
+            }
+        )
     }
 }
