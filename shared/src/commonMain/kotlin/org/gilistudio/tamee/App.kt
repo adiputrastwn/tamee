@@ -20,6 +20,10 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.modules.SerializersModule
 import kotlinx.serialization.modules.polymorphic
+import org.gilistudio.tamee.screens.HomeScreen
+import org.gilistudio.tamee.screens.OnboardingScreen
+import org.gilistudio.tamee.screens.SplashScreen
+
 
 @Serializable
 sealed interface AppRoute : NavKey {
