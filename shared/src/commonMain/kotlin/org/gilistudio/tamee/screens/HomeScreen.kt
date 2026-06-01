@@ -16,6 +16,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.gilistudio.tamee.theme.*
@@ -278,3 +279,11 @@ fun HomeScreen(onResetOnboarding: () -> Unit) {
 }
 
 data class TaskItem(val title: String, val isCompleted: Boolean)
+
+@Preview
+@Composable
+fun HomeScreenPreview() {
+    MaterialTheme {
+        HomeScreen(onResetOnboarding = {})
+    }
+}
