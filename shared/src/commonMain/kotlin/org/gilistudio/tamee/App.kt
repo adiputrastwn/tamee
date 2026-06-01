@@ -15,13 +15,17 @@ import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
 import androidx.savedstate.serialization.SavedStateConfiguration
+import app.cash.sqldelight.db.SqlDriver
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.modules.SerializersModule
 import kotlinx.serialization.modules.polymorphic
+import org.gilistudio.tamee.repository.ProjectRepository
+import org.gilistudio.tamee.screens.CreateProjectScreen
 import org.gilistudio.tamee.screens.HomeScreen
 import org.gilistudio.tamee.screens.OnboardingScreen
+import org.gilistudio.tamee.screens.ProjectDetailScreen
 import org.gilistudio.tamee.screens.SplashScreen
 
 
@@ -35,18 +39,28 @@ sealed interface AppRoute : NavKey {
 
     @Serializable
     data object Home : AppRoute
+
+    @Serializable
+    data object CreateProject : AppRoute
+
+    @Serializable
+    data class ProjectDetail(val projectId: String) : AppRoute
 }
 
 private val ONBOARDING_COMPLETED_KEY = booleanPreferencesKey("onboarding_completed")
 
 @Composable
-fun App(dataStore: DataStore<Preferences>) {
+fun App(dataStore: DataStore<Preferences>, databaseDriver: SqlDriver) {
     val coroutineScope = rememberCoroutineScope()
     val onboardingCompleted by remember(dataStore) {
         dataStore.data.map { preferences ->
             preferences[ONBOARDING_COMPLETED_KEY] ?: false
         }
     }.collectAsState(initial = null)
+
+    val projectRepository = remember(databaseDriver) {
+        ProjectRepository(databaseDriver)
+    }
 
     MaterialTheme {
         val config = remember<SavedStateConfiguration> {
@@ -56,6 +70,8 @@ fun App(dataStore: DataStore<Preferences>) {
                         subclass(AppRoute.Splash::class, AppRoute.Splash.serializer())
                         subclass(AppRoute.Onboarding::class, AppRoute.Onboarding.serializer())
                         subclass(AppRoute.Home::class, AppRoute.Home.serializer())
+                        subclass(AppRoute.CreateProject::class, AppRoute.CreateProject.serializer())
+                        subclass(AppRoute.ProjectDetail::class, AppRoute.ProjectDetail.serializer())
                     }
                 }
             }
@@ -90,15 +106,40 @@ fun App(dataStore: DataStore<Preferences>) {
                     })
                 }
                 entry<AppRoute.Home> {
-                    HomeScreen(onResetOnboarding = {
-                        coroutineScope.launch {
-                            dataStore.edit { preferences ->
-                                preferences[ONBOARDING_COMPLETED_KEY] = false
+                    HomeScreen(
+                        projectRepository = projectRepository,
+                        onResetOnboarding = {
+                            coroutineScope.launch {
+                                dataStore.edit { preferences ->
+                                    preferences[ONBOARDING_COMPLETED_KEY] = false
+                                }
                             }
+                            backStack.clear()
+                            backStack.add(AppRoute.Onboarding)
+                        },
+                        onCreateProject = {
+                            backStack.add(AppRoute.CreateProject)
+                        },
+                        onProjectClick = { projectId ->
+                            backStack.add(AppRoute.ProjectDetail(projectId))
                         }
-                        backStack.clear()
-                        backStack.add(AppRoute.Onboarding)
-                    })
+                    )
+                }
+                entry<AppRoute.CreateProject> {
+                    CreateProjectScreen(
+                        projectRepository = projectRepository,
+                        onBack = { backStack.removeLastOrNull() },
+                        onProjectCreated = {
+                            backStack.removeLastOrNull()
+                        }
+                    )
+                }
+                entry<AppRoute.ProjectDetail> { route ->
+                    ProjectDetailScreen(
+                        projectId = route.projectId,
+                        projectRepository = projectRepository,
+                        onBack = { backStack.removeLastOrNull() }
+                    )
                 }
             }
         )

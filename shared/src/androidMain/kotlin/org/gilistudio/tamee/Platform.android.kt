@@ -7,3 +7,10 @@ class AndroidPlatform : Platform {
 }
 
 actual fun getPlatform(): Platform = AndroidPlatform()
+
+actual fun getCurrentEpochMilliseconds(): Long = System.currentTimeMillis()
+
+actual fun formatEpochMilliseconds(epochMillis: Long): String {
+    val sdf = java.text.SimpleDateFormat("MMM dd, yyyy HH:mm", java.util.Locale.getDefault())
+    return sdf.format(java.util.Date(epochMillis))
+}

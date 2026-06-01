@@ -5,5 +5,6 @@ import androidx.compose.ui.window.ComposeUIViewController
 
 fun MainViewController() = ComposeUIViewController {
     val dataStore = remember { createDataStore() }
-    App(dataStore)
+    val databaseDriver = remember { createDatabaseDriver() }
+    App(dataStore, databaseDriver)
 }

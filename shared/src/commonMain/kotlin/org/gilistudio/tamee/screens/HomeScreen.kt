@@ -16,28 +16,30 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import org.gilistudio.tamee.formatEpochMilliseconds
+import org.gilistudio.tamee.model.TaskStatus
+import org.gilistudio.tamee.repository.ProjectRepository
 import org.gilistudio.tamee.theme.*
 
 @Composable
-fun HomeScreen(onResetOnboarding: () -> Unit) {
+fun HomeScreen(
+    projectRepository: ProjectRepository,
+    onResetOnboarding: () -> Unit,
+    onCreateProject: () -> Unit,
+    onProjectClick: (String) -> Unit
+) {
     val scrollState = rememberScrollState()
 
-    val tasks = remember {
-        mutableStateListOf(
-            TaskItem("Complete UI Design System", true),
-            TaskItem("Integrate Navigation 3 Library", true),
-            TaskItem("Create Splash & Onboarding flows", true),
-            TaskItem("Refactor App.kt and clean imports", false),
-            TaskItem("Run verification builds and test", false)
-        )
-    }
+    // Observe SQLDelight projects list reactive stream
+    val projects by projectRepository.projectsFlow.collectAsState(initial = emptyList())
 
-    val completedCount = tasks.count { it.isCompleted }
-    val totalCount = tasks.size
-    val progress = if (totalCount > 0) completedCount.toFloat() / totalCount else 0f
+    // Aggregate statistics across all projects
+    val totalTasks = projects.sumOf { it.tasks.size }
+    val completedTasks = projects.sumOf { it.tasks.count { task -> task.status == TaskStatus.COMPLETED } }
+    val progress = if (totalTasks > 0) completedTasks.toFloat() / totalTasks else 0f
 
     Box(
         modifier = Modifier
@@ -93,7 +95,7 @@ fun HomeScreen(onResetOnboarding: () -> Unit) {
 
             Spacer(modifier = Modifier.height(24.dp))
 
-            // Progress Summary Card (Glassmorphism look)
+            // Overall Progress Summary Card (Glassmorphism look)
             Card(
                 colors = CardDefaults.cardColors(containerColor = CardBg),
                 shape = RoundedCornerShape(24.dp),
@@ -110,13 +112,13 @@ fun HomeScreen(onResetOnboarding: () -> Unit) {
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "Daily Progress",
+                            text = "Overall Tasks Progress",
                             color = Color.White,
                             fontSize = 18.sp,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "$completedCount/$totalCount Tasks",
+                            text = "$completedTasks/$totalTasks Tasks",
                             color = AccentMint,
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Bold
@@ -138,7 +140,13 @@ fun HomeScreen(onResetOnboarding: () -> Unit) {
                     Spacer(modifier = Modifier.height(16.dp))
 
                     Text(
-                        text = if (progress == 1f) "Outstanding! All tasks completed! 🎉" else "Keep pushing, you are doing great!",
+                        text = if (progress == 1f && totalTasks > 0) {
+                            "Outstanding! All tasks completed! 🎉"
+                        } else if (totalTasks == 0) {
+                            "Get started by creating your first project!"
+                        } else {
+                            "Keep pushing, you are doing great!"
+                        },
                         color = BrandLight.copy(alpha = 0.9f),
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Medium
@@ -163,34 +171,46 @@ fun HomeScreen(onResetOnboarding: () -> Unit) {
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                listOf("Create Task" to BrandPrimary, "View Stats" to BrandSecondary).forEach { (action, color) ->
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(50.dp)
-                            .background(color.copy(alpha = 0.15f), shape = RoundedCornerShape(14.dp))
-                            .clickable {
-                                if (action == "Create Task") {
-                                    tasks.add(TaskItem("New Task ${tasks.size + 1}", false))
-                                }
-                            }
-                    ) {
-                        Text(
-                            text = action,
-                            color = color,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 14.sp
-                        )
-                    }
+                // Action 1: Create Project
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(50.dp)
+                        .background(BrandPrimary.copy(alpha = 0.15f), shape = RoundedCornerShape(14.dp))
+                        .clickable { onCreateProject() }
+                ) {
+                    Text(
+                        text = "Create Project",
+                        color = BrandPrimary,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 14.sp
+                    )
+                }
+
+                // Action 2: Reset Onboarding
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(50.dp)
+                        .background(BrandSecondary.copy(alpha = 0.15f), shape = RoundedCornerShape(14.dp))
+                        .clickable { onResetOnboarding() }
+                ) {
+                    Text(
+                        text = "Reset Onboarding",
+                        color = BrandSecondary,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 14.sp
+                    )
                 }
             }
 
             Spacer(modifier = Modifier.height(28.dp))
 
-            // Tasks List Title
+            // Projects List Title
             Text(
-                text = "Today's Tasks",
+                text = "Your Projects",
                 color = Color.White,
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Bold
@@ -198,92 +218,140 @@ fun HomeScreen(onResetOnboarding: () -> Unit) {
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            // Task Items
-            Column(
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                tasks.forEachIndexed { index, task ->
-                    Card(
-                        colors = CardDefaults.cardColors(containerColor = CardBg),
-                        shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier.fillMaxWidth()
+            // Project Items
+            if (projects.isEmpty()) {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = CardBg),
+                    shape = RoundedCornerShape(20.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 24.dp)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
                     ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
+                        Text(
+                            text = "No projects yet 🚀",
+                            color = Color.White,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = "Create a project to organize and track your tasks.",
+                            color = BrandLight.copy(alpha = 0.6f),
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Normal,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                        )
+                        Spacer(modifier = Modifier.height(16.dp))
+                        Button(
+                            onClick = onCreateProject,
+                            colors = ButtonDefaults.buttonColors(containerColor = BrandPrimary)
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Checkbox(
-                                    checked = task.isCompleted,
-                                    onCheckedChange = { isChecked ->
-                                        tasks[index] = task.copy(isCompleted = isChecked)
-                                    },
-                                    colors = CheckboxDefaults.colors(
-                                        checkedColor = BrandPrimary,
-                                        uncheckedColor = BrandLight.copy(alpha = 0.5f)
-                                    )
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = task.title,
-                                    color = if (task.isCompleted) Color.White.copy(alpha = 0.4f) else Color.White,
-                                    fontSize = 15.sp,
-                                    fontWeight = FontWeight.Medium
-                                )
-                            }
-                            Text(
-                                text = "Delete",
-                                color = AccentyPink.copy(alpha = 0.8f),
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier
-                                    .clickable {
-                                        tasks.removeAt(index)
-                                    }
-                                    .padding(4.dp)
-                            )
+                            Text("Create Project", fontWeight = FontWeight.Bold)
                         }
                     }
                 }
-            }
+            } else {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.padding(bottom = 32.dp)
+                ) {
+                    projects.forEach { project ->
+                        val projTotal = project.tasks.size
+                        val projCompleted = project.tasks.count { it.status == TaskStatus.COMPLETED }
+                        val projProgress = if (projTotal > 0) projCompleted.toFloat() / projTotal else 0f
 
-            Spacer(modifier = Modifier.height(32.dp))
+                        Card(
+                            colors = CardDefaults.cardColors(containerColor = CardBg),
+                            shape = RoundedCornerShape(20.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onProjectClick(project.id) }
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(20.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.Top
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = project.title,
+                                            color = Color.White,
+                                            fontSize = 18.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
 
-            // Reset Button to test onboarding flow
-            Button(
-                onClick = onResetOnboarding,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 24.dp)
-                    .height(50.dp),
-                shape = RoundedCornerShape(14.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = Color.White.copy(alpha = 0.08f),
-                    contentColor = BrandLight
-                )
-            ) {
-                Text(
-                    text = "Reset Onboarding",
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold
-                )
+                                        if (project.description.isNotBlank()) {
+                                            Spacer(modifier = Modifier.height(4.dp))
+                                            Text(
+                                                text = project.description,
+                                                color = BrandLight.copy(alpha = 0.6f),
+                                                fontSize = 13.sp,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                    Spacer(modifier = Modifier.width(12.dp))
+                                    Text(
+                                        text = "$projCompleted/$projTotal Tasks",
+                                        color = if (projProgress == 1f && projTotal > 0) AccentMint else BrandLight,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+
+                                if (projTotal > 0) {
+                                    Spacer(modifier = Modifier.height(16.dp))
+                                    LinearProgressIndicator(
+                                        progress = { projProgress },
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(5.dp)
+                                            .clip(RoundedCornerShape(2.5.dp)),
+                                        color = if (projProgress == 1f) AccentMint else BrandPrimary,
+                                        trackColor = Color.White.copy(alpha = 0.05f)
+                                    )
+                                }
+
+                                Spacer(modifier = Modifier.height(14.dp))
+                                HorizontalDivider(color = Color.White.copy(alpha = 0.05f))
+                                Spacer(modifier = Modifier.height(10.dp))
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = "Modified: ${formatEpochMilliseconds(project.lastModified)}",
+                                        color = BrandLight.copy(alpha = 0.4f),
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                    Text(
+                                        text = "Created: ${formatEpochMilliseconds(project.dateCreated)}",
+                                        color = BrandLight.copy(alpha = 0.4f),
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     }
 }
 
-data class TaskItem(val title: String, val isCompleted: Boolean)
-
-@Preview
-@Composable
-fun HomeScreenPreview() {
-    MaterialTheme {
-        HomeScreen(onResetOnboarding = {})
-    }
-}

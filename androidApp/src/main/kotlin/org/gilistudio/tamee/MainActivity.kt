@@ -15,9 +15,10 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
 
         val dataStore = createDataStore(applicationContext)
+        val databaseDriver = createDatabaseDriver(applicationContext)
 
         setContent {
-            App(dataStore)
+            App(dataStore, databaseDriver)
         }
     }
 }
@@ -27,5 +28,6 @@ class MainActivity : ComponentActivity() {
 fun AppAndroidPreview() {
     val context = LocalContext.current
     val dataStore = remember { createDataStore(context) }
-    App(dataStore)
+    val databaseDriver = remember { createDatabaseDriver(context) }
+    App(dataStore, databaseDriver)
 }

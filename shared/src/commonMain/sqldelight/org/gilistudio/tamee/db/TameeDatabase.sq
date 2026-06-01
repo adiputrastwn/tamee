@@ -1,0 +1,52 @@
+CREATE TABLE ProjectEntity (
+    id TEXT NOT NULL PRIMARY KEY,
+    title TEXT NOT NULL,
+    description TEXT NOT NULL,
+    dateCreated INTEGER NOT NULL,
+    lastModified INTEGER NOT NULL
+);
+
+CREATE TABLE TaskEntity (
+    id TEXT NOT NULL PRIMARY KEY,
+    projectId TEXT NOT NULL,
+    title TEXT NOT NULL,
+    status TEXT NOT NULL,
+    FOREIGN KEY(projectId) REFERENCES ProjectEntity(id) ON DELETE CASCADE
+);
+
+-- Project queries
+insertProject:
+INSERT OR REPLACE INTO ProjectEntity(id, title, description, dateCreated, lastModified)
+VALUES (?, ?, ?, ?, ?);
+
+deleteProject:
+DELETE FROM ProjectEntity WHERE id = ?;
+
+selectAllProjects:
+SELECT * FROM ProjectEntity ORDER BY lastModified DESC;
+
+selectProjectById:
+SELECT * FROM ProjectEntity WHERE id = ?;
+
+updateProjectLastModified:
+UPDATE ProjectEntity SET lastModified = ? WHERE id = ?;
+
+-- Task queries
+insertTask:
+INSERT OR REPLACE INTO TaskEntity(id, projectId, title, status)
+VALUES (?, ?, ?, ?);
+
+deleteTask:
+DELETE FROM TaskEntity WHERE id = ?;
+
+deleteTasksForProject:
+DELETE FROM TaskEntity WHERE projectId = ?;
+
+selectAllTasks:
+SELECT * FROM TaskEntity;
+
+selectTasksForProject:
+SELECT * FROM TaskEntity WHERE projectId = ?;
+
+updateTaskStatus:
+UPDATE TaskEntity SET status = ? WHERE id = ?;
