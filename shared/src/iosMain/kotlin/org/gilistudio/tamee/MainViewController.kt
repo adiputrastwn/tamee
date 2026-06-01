@@ -1,5 +1,9 @@
 package org.gilistudio.tamee
 
+import androidx.compose.runtime.remember
 import androidx.compose.ui.window.ComposeUIViewController
 
-fun MainViewController() = ComposeUIViewController { App() }
+fun MainViewController() = ComposeUIViewController {
+    val dataStore = remember { createDataStore() }
+    App(dataStore)
+}
